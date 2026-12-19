@@ -1,0 +1,45 @@
+//@version=6
+indicator("XAUUSD Multi-Timeframe Signal Bot v1", overlay=true, max_labels_count=500)
+
+// Apply to a 5-minute XAUUSD chart.
+// This indicator sends alerts only. It does NOT place trades.
+secret = input.string("CHANGE_THIS_WEBHOOK_SECRET", "Webhook secret")
+rr = input.float(2.0, "Risk/Reward", minval=1.0, step=0.25)
+atrMult = input.float(1.5, "ATR stop multiplier", minval=0.5, step=0.1)
+minRsiLong = input.float(52.0, "M15 RSI minimum for BUY")
+maxRsiShort = input.float(48.0, "M15 RSI maximum for SELL")
+
+// Higher-timeframe trend and momentum
+h1Fast = request.security(syminfo.tickerid, "60", ta.ema(close, 50), barmerge.gaps_off, barmerge.lookahead_off)
+h1Slow = request.security(syminfo.tickerid, "60", ta.ema(close, 200), barmerge.gaps_off, barmerge.lookahead_off)
+m15Rsi = request.security(syminfo.tickerid, "15", ta.rsi(close, 14), barmerge.gaps_off, barmerge.lookahead_off)
+
+// M5 entry logic
+ema20 = ta.ema(close, 20)
+rsi5 = ta.rsi(close, 14)
+atr = ta.atr(14)
+
+longTrend = h1Fast > h1Slow
+shortTrend = h1Fast < h1Slow
+
+buySignal = barstate.isconfirmed and longTrend and m15Rsi >= minRsiLong and ta.crossover(close, ema20) and rsi5 > 50
+sellSignal = barstate.isconfirmed and shortTrend and m15Rsi <= maxRsiShort and ta.crossunder(close, ema20) and rsi5 < 50
+
+buyEntry = close
+buySL = close - atr * atrMult
+buyTP = close + (close - buySL) * rr
+sellEntry = close
+sellSL = close + atr * atrMult
+sellTP = close - (sellSL - close) * rr
+
+plot(ema20, "M5 EMA 20", color=color.orange)
+plotshape(buySignal, title="BUY", style=shape.labelup, location=location.belowbar, color=color.green, text="BUY", textcolor=color.white)
+plotshape(sellSignal, title="SELL", style=shape.labeldown, location=location.abovebar, color=color.red, text="SELL", textcolor=color.white)
+
+if buySignal
+    msg = '{"secret":"' + secret + '","symbol":"' + syminfo.ticker + '","side":"BUY","timeframe":"' + timeframe.period + '","entry":' + str.tostring(buyEntry, format.mintick) + ',"sl":' + str.tostring(buySL, format.mintick) + ',"tp":' + str.tostring(buyTP, format.mintick) + ',"rr":' + str.tostring(rr) + '}'
+    alert(msg, alert.freq_once_per_bar_close)
+
+if sellSignal
+    msg = '{"secret":"' + secret + '","symbol":"' + syminfo.ticker + '","side":"SELL","timeframe":"' + timeframe.period + '","entry":' + str.tostring(sellEntry, format.mintick) + ',"sl":' + str.tostring(sellSL, format.mintick) + ',"tp":' + str.tostring(sellTP, format.mintick) + ',"rr":' + str.tostring(rr) + '}'
+    alert(msg, alert.freq_once_per_bar_close)
